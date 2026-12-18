@@ -1,0 +1,10 @@
+{
+  "name": "oltin-vodiy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node serve.mjs",
+    "build": "node build.mjs",
+    "release": "node build.mjs --release"
+  }
+}

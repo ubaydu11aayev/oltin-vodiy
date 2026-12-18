@@ -1,0 +1,9 @@
+node_modules
+.git
+.env
+.data
+.obsidian
+legacy-static
+docs
+**/.next
+packages/db/generated

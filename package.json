@@ -1,0 +1,49 @@
+{
+  "name": "oltin-vodiy",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24.7"
+  },
+  "scripts": {
+    "postinstall": "prisma generate --config packages/db/prisma.config.ts",
+    "dev": "node scripts/dev.mjs",
+    "db": "node scripts/pg.mjs",
+    "migrate": "prisma migrate deploy --config packages/db/prisma.config.ts",
+    "seed": "tsx packages/db/src/seed-cli.ts",
+    "setup:queues": "tsx packages/core/src/setup-cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
+    "build": "next build apps/web",
+    "start:web": "next start apps/web",
+    "start:worker": "tsx apps/worker/src/main.ts",
+    "create-admin": "tsx packages/core/src/create-admin-cli.ts",
+    "seed:demo": "tsx packages/core/src/demo-cli.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "next": "16.4.6",
+    "pg": "8.23.1",
+    "pg-boss": "12.40.0",
+    "prisma": "7.10.1",
+    "qrcode": "^1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "embedded-postgres": "17.12.0-beta.19",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

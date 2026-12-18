@@ -1,0 +1,10 @@
+packages:
+  - .
+# Faqat shu paketlarning oʻrnatish skripti ishlaydi, qolganlari bloklanadi.
+allowBuilds:
+  '@embedded-postgres/windows-x64': true
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/darwin-arm64': true
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true

@@ -1,0 +1,47 @@
+# Ishga tushirish: node scripts/setup-env.mjs && docker compose up --build
+x-app: &app
+  build: .
+  image: oltin-vodiy
+  environment:
+    DATABASE_URL: postgresql://clinic_app:${PG_APP_PASSWORD:?}@db:5432/clinic
+    DATA_KEY: ${DATA_KEY:?}
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: clinic_owner
+      POSTGRES_PASSWORD: ${PG_OWNER_PASSWORD:?}
+      POSTGRES_DB: clinic
+      PG_APP_PASSWORD: ${PG_APP_PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./docker/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U clinic_owner -d clinic']
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    environment:
+      DATABASE_URL: postgresql://clinic_app:${PG_APP_PASSWORD:?}@db:5432/clinic
+      MIGRATE_URL: postgresql://clinic_owner:${PG_OWNER_PASSWORD:?}@db:5432/clinic
+    command: sh -c "pnpm migrate && pnpm setup:queues && pnpm seed"
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *app
+    ports: ['127.0.0.1:3000:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    command: pnpm start:worker
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  db:

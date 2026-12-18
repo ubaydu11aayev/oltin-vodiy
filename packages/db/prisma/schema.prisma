@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  REGISTRATURA
+  LABORANT
+  DOCTOR
+  CASHIER
+  CHIEF
+  ADMIN
+
+  @@map("role")
+}
+
+enum VisitStatus {
+  open
+  billing
+  closed
+  cancelled
+
+  @@map("visit_status")
+}
+
+enum EncounterStatus {
+  waiting
+  in_progress
+  signed
+  cancelled
+
+  @@map("encounter_status")
+}
+
+model Branch {
+  id       String    @id @default(uuid()) @db.Uuid
+  code     String    @unique
+  nameUz   String    @map("name_uz")
+  nameRu   String    @map("name_ru")
+  services Service[]
+  users    User[]
+  visits   Visit[]
+
+  @@map("branch")
+}
+
+model Service {
+  id       String         @id @default(uuid()) @db.Uuid
+  branchId String         @map("branch_id") @db.Uuid
+  branch   Branch         @relation(fields: [branchId], references: [id])
+  code     String
+  nameUz   String         @map("name_uz")
+  nameRu   String         @map("name_ru")
+  aboutUz  String         @map("about_uz")
+  aboutRu  String         @map("about_ru")
+  active   Boolean        @default(true)
+  sort     Int            @default(0)
+  prices   ServicePrice[]
+  users    User[]
+
+  @@unique([branchId, code])
+  @@map("service")
+}
+
+/// Narx tarixi: eskisi oʻchmaydi, oxirgisi amal qiladi.
+model ServicePrice {
+  id        BigInt   @id @default(autoincrement())
+  serviceId String   @map("service_id") @db.Uuid
+  service   Service  @relation(fields: [serviceId], references: [id])
+  amount    Int
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([serviceId, id])
+  @@map("service_price")
+}
+
+model User {
+  id           String      @id @default(uuid()) @db.Uuid
+  branchId     String      @map("branch_id") @db.Uuid
+  branch       Branch      @relation(fields: [branchId], references: [id])
+  login        String      @unique
+  name         String
+  role         Role
+  /// Shifokor yoʻnalishi
+  serviceId    String?     @map("service_id") @db.Uuid
+  service      Service?    @relation(fields: [serviceId], references: [id])
+  active       Boolean     @default(true)
+  passwordHash String      @map("password_hash")
+  mustChange   Boolean     @default(true) @map("must_change")
+  totpSecret   String?     @map("totp_secret")
+  totpEnabled  Boolean     @default(false) @map("totp_enabled")
+  totpLastStep Int         @default(0) @map("totp_last_step")
+  failedCount  Int         @default(0) @map("failed_count")
+  lockedUntil  DateTime?   @map("locked_until") @db.Timestamptz(3)
+  sessions     Session[]
+  encounters   Encounter[]
+
+  @@map("staff_user")
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id])
+  tokenHash String    @unique @map("token_hash")
+  mfaOk     Boolean   @default(false) @map("mfa_ok")
+  lastSeen  DateTime  @default(now()) @map("last_seen") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Patient {
+  id         String      @id @default(uuid()) @db.Uuid
+  number     Int         @unique @default(autoincrement())
+  fullName   String      @map("full_name")
+  birthDate  DateTime    @map("birth_date") @db.Date
+  sex        String      @db.Char(1)
+  phone      String
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  visits     Visit[]
+  encounters Encounter[]
+
+  @@unique([fullName, birthDate, phone])
+  @@map("patient")
+}
+
+model Visit {
+  id         String      @id @default(uuid()) @db.Uuid
+  number     Int         @unique @default(autoincrement())
+  branchId   String      @map("branch_id") @db.Uuid
+  branch     Branch      @relation(fields: [branchId], references: [id])
+  patientId  String      @map("patient_id") @db.Uuid
+  patient    Patient     @relation(fields: [patientId], references: [id])
+  status     VisitStatus @default(open)
+  createdBy  String      @map("created_by") @db.Uuid
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  encounters Encounter[]
+
+  @@map("visit")
+}
+
+model Encounter {
+  id        String          @id @default(uuid()) @db.Uuid
+  visitId   String          @map("visit_id") @db.Uuid
+  visit     Visit           @relation(fields: [visitId], references: [id])
+  patientId String          @map("patient_id") @db.Uuid
+  patient   Patient         @relation(fields: [patientId], references: [id])
+  doctorId  String          @map("doctor_id") @db.Uuid
+  doctor    User            @relation(fields: [doctorId], references: [id])
+  status    EncounterStatus @default(waiting)
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt DateTime?       @map("started_at") @db.Timestamptz(3)
+  signedAt  DateTime?       @map("signed_at") @db.Timestamptz(3)
+  draft     EncounterDraft?
+  note      EncounterNote?
+  referralsOut Referral[]   @relation("from")
+  referralIn   Referral?    @relation("to")
+
+  @@index([doctorId, status])
+  @@index([patientId])
+  @@map("encounter")
+}
+
+/// Imzolanmagan qoralama: faqat muallif koʻradi (RLS).
+model EncounterDraft {
+  encounterId String    @id @map("encounter_id") @db.Uuid
+  encounter   Encounter @relation(fields: [encounterId], references: [id])
+  doctorId    String    @map("doctor_id") @db.Uuid
+  bodyEnc     String    @map("body_enc")
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("encounter_draft")
+}
+
+/// Imzolangan xulosa: ilova roli faqat qoʻsha oladi, oʻzgartira olmaydi.
+model EncounterNote {
+  id            String             @id @default(uuid()) @db.Uuid
+  encounterId   String             @unique @map("encounter_id") @db.Uuid
+  encounter     Encounter          @relation(fields: [encounterId], references: [id])
+  patientId     String             @map("patient_id") @db.Uuid
+  authorId      String             @map("author_id") @db.Uuid
+  bodyEnc       String             @map("body_enc")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  diagnoses     Diagnosis[]
+  prescriptions PrescriptionItem[]
+
+  @@index([patientId])
+  @@map("encounter_note")
+}
+
+model Diagnosis {
+  id        String        @id @default(uuid()) @db.Uuid
+  noteId    String        @map("note_id") @db.Uuid
+  note      EncounterNote @relation(fields: [noteId], references: [id])
+  patientId String        @map("patient_id") @db.Uuid
+  bodyEnc   String        @map("body_enc")
+
+  @@index([noteId])
+  @@map("diagnosis")
+}
+
+model PrescriptionItem {
+  id        String        @id @default(uuid()) @db.Uuid
+  noteId    String        @map("note_id") @db.Uuid
+  note      EncounterNote @relation(fields: [noteId], references: [id])
+  patientId String        @map("patient_id") @db.Uuid
+  bodyEnc   String        @map("body_enc")
+
+  @@index([noteId])
+  @@map("prescription_item")
+}
+
+model Referral {
+  id              String    @id @default(uuid()) @db.Uuid
+  fromEncounterId String    @map("from_encounter_id") @db.Uuid
+  from            Encounter @relation("from", fields: [fromEncounterId], references: [id])
+  toEncounterId   String    @unique @map("to_encounter_id") @db.Uuid
+  to              Encounter @relation("to", fields: [toEncounterId], references: [id])
+  patientId       String    @map("patient_id") @db.Uuid
+  authorId        String    @map("author_id") @db.Uuid
+  reasonEnc       String    @map("reason_enc")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([fromEncounterId])
+  @@map("referral")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime @default(now()) @db.Timestamptz(3)
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  patientId String?  @map("patient_id") @db.Uuid
+  entityId  String?  @map("entity_id")
+  detail    String?
+
+  @@index([patientId])
+  @@index([actorId])
+  @@map("audit_log")
+}
